@@ -95,6 +95,12 @@ To update, exit Afterburner and replace the installed DLL with the new build.
 Existing source indices are preserved; `WireView Cable rating` is appended as
 the 28th source. Restart Afterburner and enable the new sensor in Monitoring.
 
+## Ready-made overlays
+
+For ready-made RTSS OverlayEditor layouts that display these sensors together
+with GPU, CPU, RAM, and framerate data, see
+[RTSS_Overlays](https://github.com/VolterMort/RTSS_Overlays).
+
 ## Pause monitoring and release USB
 
 Open **Settings > Monitoring > ...**, select `WireViewPro2.dll` in the plugin
