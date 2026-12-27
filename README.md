@@ -61,7 +61,7 @@ the following configuration:
 | Operating system | Windows 11 Pro 26H2, OS Build 26300.10253 (plugin v1.1), 26300.9550 (plugin v1.0) |
 | MSI Afterburner | v4.6.7.17352 (plugin v1.1), v4.6.7.16935 Beta 2 (plugin v1.0) |
 | Device | WireView Pro II Black Reversed |
-| Firmware | v05 (`TG-WV-PRO2-FW_20260902_0741`) |
+| Firmware | v07 (`TG-WV-PRO2-FW_20261223_1634`) (plugin v1.1), v05 (`TG-WV-PRO2-FW_20260902_0741`) (plugin v1.0) |
 
 In-game OSD readings and the Pause > official WireView application > Resume
 workflow have been tested on this system. Other configurations have not yet
