@@ -83,6 +83,7 @@ void Monitor::run() noexcept {
         while (WaitForSingleObject(stop_event_, 0) != WAIT_OBJECT_0) {
             if (paused_.load()) {
                 transport_.close();
+                transport_.on_pause();
                 clear_cache();
                 usb_released_.store(true);
                 if (WaitForMultipleObjects(2, events, FALSE, INFINITE) == WAIT_OBJECT_0) break;

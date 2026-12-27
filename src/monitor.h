@@ -18,6 +18,8 @@ public:
     virtual ~Transport() = default;
     virtual bool sample(Values& values, const Cancellation& cancellation) = 0;
     virtual void close() noexcept = 0;
+    // Called on the worker while paused, so Resume starts with fresh retry state.
+    virtual void on_pause() noexcept {}
 };
 
 struct MonitorStatus {

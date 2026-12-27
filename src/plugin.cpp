@@ -2,6 +2,7 @@
 #include <setupapi.h>
 #include <initguid.h>
 #include <devguid.h>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -9,6 +10,7 @@
 #include <MSIAfterburnerMonitoringSourceDesc.h>
 #include "protocol.h"
 #include "monitor.h"
+#include "transport_policy.h"
 #include "settings.h"
 
 namespace {
@@ -28,8 +30,13 @@ private:
     HANDLE value_;
 };
 
-std::vector<std::string> candidates() {
-    std::vector<std::string> result;
+struct Candidate {
+    std::string id;
+    std::string path;
+};
+
+std::vector<Candidate> candidates() {
+    std::vector<Candidate> result;
     HDEVINFO devices = SetupDiGetClassDevsA(&GUID_DEVCLASS_PORTS, nullptr, nullptr, DIGCF_PRESENT);
     if (devices == INVALID_HANDLE_VALUE) return result;
     struct DeviceListGuard {
@@ -56,8 +63,14 @@ std::vector<std::string> candidates() {
         const auto status = RegQueryValueExA(key, "PortName", nullptr, &type,
                                             reinterpret_cast<BYTE*>(port), &bytes);
         RegCloseKey(key);
-        if (status == ERROR_SUCCESS && type == REG_SZ && _strnicmp(port, "COM", 3) == 0)
-            result.emplace_back(std::string("\\\\.\\") + port);
+        if (status == ERROR_SUCCESS && type == REG_SZ && _strnicmp(port, "COM", 3) == 0) {
+            const std::string path = std::string("\\\\.\\") + port;
+            // The instance ID distinguishes devices that reuse a COM number.
+            char instance[512]{};
+            const bool has_id = SetupDiGetDeviceInstanceIdA(devices, &info, instance,
+                                                            sizeof(instance) - 1, nullptr) != FALSE;
+            result.push_back({has_id ? std::string(instance) : path, path});
+        }
     }
     return result;
 }
@@ -84,10 +97,29 @@ bool request(HANDLE port, BYTE command, BYTE* response, DWORD length,
         && errors == 0 && status.cbInQue == 0;
 }
 
-HANDLE connect(const wireview::Cancellation& cancellation) {
-    for (const auto& name : candidates()) {
+// Discard input until the line is quiet. The read timeouts make an empty read
+// mean about 100 ms of silence; fail if the port errors or keeps sending.
+bool drain(HANDLE port) {
+    const auto deadline = GetTickCount64() + 300;
+    while (GetTickCount64() < deadline) {
+        BYTE discard[256];
+        DWORD count = 0;
+        if (!ReadFile(port, discard, sizeof(discard), &count, nullptr)) return false;
+        if (count == 0) return true;
+    }
+    return false;
+}
+
+HANDLE connect(const wireview::Cancellation& cancellation, wireview::ProbeBackoff& backoff) {
+    const auto devices = candidates();
+    std::vector<std::string> present;
+    for (const auto& device : devices) present.push_back(device.id);
+    backoff.retain(present);
+    for (const auto& device : devices) {
         if (cancellation.requested()) break;
-        Handle port(CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+        if (!backoff.ready(device.id, GetTickCount64())) continue;
+        // A busy port is not a rejection: keep retrying it at the normal rate.
+        Handle port(CreateFileA(device.path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                                OPEN_EXISTING, 0, nullptr));
         if (port.get() == INVALID_HANDLE_VALUE) continue;
         DCB dcb{};
@@ -108,7 +140,12 @@ HANDLE connect(const wireview::Cancellation& cancellation) {
         ok = ok && SetCommState(port.get(), &dcb) && SetCommTimeouts(port.get(), &timeouts)
             && request(port.get(), 0x01, identity, sizeof(identity), cancellation)
             && identity[0] == 0xEF && (identity[1] == 5 || identity[1] == 6);
-        if (ok) return port.release();
+        if (ok) {
+            backoff.identified(device.id);
+            return port.release();
+        }
+        // An interrupted probe says nothing about the device.
+        if (!cancellation.requested()) backoff.rejected(device.id, GetTickCount64());
     }
     return INVALID_HANDLE_VALUE;
 }
@@ -117,15 +154,22 @@ class SerialTransport : public wireview::Transport {
 public:
     bool sample(wireview::Values& values, const wireview::Cancellation& cancellation) override {
         if (cancellation.requested()) return false;
-        if (port_.get() == INVALID_HANDLE_VALUE) port_.reset(connect(cancellation));
-        BYTE frame[wireview::frame_size]{};
-        return port_.get() != INVALID_HANDLE_VALUE
-            && request(port_.get(), 0x04, frame, sizeof(frame), cancellation)
-            && wireview::decode(frame, sizeof(frame), values);
+        if (port_.get() == INVALID_HANDLE_VALUE) port_.reset(connect(cancellation, backoff_));
+        if (port_.get() == INVALID_HANDLE_VALUE) return false;
+        return wireview::read_with_retry(
+            [&] {
+                BYTE frame[wireview::frame_size]{};
+                return request(port_.get(), 0x04, frame, sizeof(frame), cancellation)
+                    && wireview::decode(frame, sizeof(frame), values);
+            },
+            [&] { return drain(port_.get()); },
+            [&] { return cancellation.requested(); });
     }
     void close() noexcept override { port_.reset(); }
+    void on_pause() noexcept override { backoff_.clear(); }
 private:
     Handle port_;
+    wireview::ProbeBackoff backoff_;
 };
 SerialTransport transport;
 wireview::Monitor monitor(transport);
@@ -143,7 +187,11 @@ extern "C" BOOL SetupSource(DWORD index, HWND parent) {
 extern "C" BOOL GetSourceDesc(DWORD index, LPMONITORING_SOURCE_DESC desc) {
     if (!desc || index >= wireview::source_count || desc->dwVersion < 0x10000) return FALSE;
     const auto version = desc->dwVersion;
-    std::memset(desc, 0, sizeof(*desc));
+    // Newer SDKs append szEnum and szAlarm without changing the descriptor version.
+    // Older hosts allocate a shorter structure, so never write past the original
+    // fields: sizeof(*desc) would corrupt the host's memory.
+    std::memset(desc, 0, offsetof(MONITORING_SOURCE_DESC, szGroupTemplate)
+                             + sizeof(desc->szGroupTemplate));
     desc->dwVersion = version;
     const char* units = "";
     const char* format = "%.1f";

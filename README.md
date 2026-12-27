@@ -5,7 +5,7 @@ USB and exposes its sensors in MSI Afterburner. Afterburner can display these
 readings in the on-screen display (OSD) through RivaTuner Statistics Server
 (RTSS).
 
-**Version: v1.0 (Initial release).**
+**Version: v1.1.** Earlier versions remain available in **Releases**.
 In-game OSD readings and the Pause > official application > Resume workflow
 have been tested on one personal PC. See the tested configuration below.
 
@@ -58,14 +58,18 @@ the following configuration:
 
 | Component | Tested version |
 | --- | --- |
-| Operating system | Windows 11 Pro 26H2, OS Build 26300.9550 |
-| MSI Afterburner | v4.6.7.16935 Beta 2 |
+| Operating system | Windows 11 Pro 26H2, OS Build 26300.10253 (plugin v1.1), 26300.9550 (plugin v1.0) |
+| MSI Afterburner | v4.6.7.17352 (plugin v1.1), v4.6.7.16935 Beta 2 (plugin v1.0) |
 | Device | WireView Pro II Black Reversed |
 | Firmware | v05 (`TG-WV-PRO2-FW_20260902_0741`) |
 
 In-game OSD readings and the Pause > official WireView application > Resume
 workflow have been tested on this system. Other configurations have not yet
 been tested.
+
+Physically unplugging and reconnecting the USB cable was not tested with v1.1.
+The fix for Afterburner 4.6.6 and earlier is covered by an automated test but
+has not yet been confirmed on those versions.
 
 ## Installation and OSD setup
 
@@ -88,6 +92,9 @@ been tested.
 7. Click **Apply**, then **OK**.
 8. Make sure RTSS is running, then launch a game or another application that
    supports its OSD.
+
+If Afterburner 4.6.6 or earlier closes when v1.0 is enabled, exit Afterburner,
+remove the v1.0 DLL, and install v1.1 or later.
 
 To uninstall, exit Afterburner and remove the DLL you copied.
 
@@ -131,7 +138,17 @@ No device settings or firmware are changed.
 
 The plugin detects STM32 USB serial ports with VID `0483` and PID `5740`, then
 checks the device identity (`EF 05` or `EF 06`) before reading sensors. It polls
-approximately once per second and retries after errors. It sends only the
+approximately once per second. A failed sensor read is retried once before the
+port is closed and readings become unavailable; reconnection is then attempted
+after about three seconds.
+
+Other products share this VID/PID. A device that opens but does not identify as
+a WireView Pro II is probed less often: after about 3 seconds, then 30 seconds,
+then every 5 minutes. Unplugging it for a few seconds, or using Pause and
+Resume, resets this delay. Ports in use by another application are still
+retried approximately every three seconds.
+
+The plugin sends only the
 read-identity command `01` and read-sensors command `04`. It does not change
 the device firmware, thresholds, or configuration.
 
