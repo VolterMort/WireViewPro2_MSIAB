@@ -44,6 +44,20 @@ private:
     std::set<std::string> known_;
 };
 
+// The protocol has no CRC, so a corrupt frame could show a false fault. Real
+// faults persist: publish a bit only when two consecutive frames contain it.
+class FaultFilter {
+public:
+    std::uint16_t confirm(std::uint16_t raw) {
+        const auto confirmed = std::uint16_t(raw & previous_);
+        previous_ = raw;
+        return confirmed;
+    }
+    void reset() { previous_ = 0; }
+private:
+    std::uint16_t previous_ = 0;
+};
+
 // Retry one failed read. The protocol has no framing, so the line must first
 // become quiet: a late tail must not be joined to the next response.
 template<class Read, class Drain, class Cancelled>

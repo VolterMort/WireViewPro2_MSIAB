@@ -5,7 +5,7 @@ USB and exposes its sensors in MSI Afterburner. Afterburner can display these
 readings in the on-screen display (OSD) through RivaTuner Statistics Server
 (RTSS).
 
-**Version: v1.1.** Earlier versions remain available in **Releases**.
+**Version: v1.2.** Earlier versions remain available in **Releases**.
 In-game OSD readings and the Pause > official application > Resume workflow
 have been tested on one personal PC. See the tested configuration below.
 
@@ -33,16 +33,40 @@ Windows. You do not need a compiler or the Afterburner SDK to use the DLL.
 - Connection status: 1 = recent valid reading, 0 = unavailable.
 - Cable rating (W): the capability reported by the device, decoded as 600,
   450, 300, or 150 W. Unknown codes are reported as unavailable.
+- Max pin current (A): the highest current among the six 12 V pins.
+- Fault status: faults currently reported by the device; 0 = no fault.
 
 `WireView Cable rating` reads the capability field already present in the
 sensor response. It does not expose or change the official application's
 Auto/300W/600W selection. It represents a reported capability, not measured
 power consumption or a user-configured power limit.
 
+`WireView Fault status` shows the faults the device currently reports, as a sum
+of these values. 0 means no fault:
+
+| Value | Fault |
+| --- | --- |
+| 1 | Chip overtemperature |
+| 2 | Temperature sensor overtemperature |
+| 4 | Total overcurrent |
+| 8 | Single-wire overcurrent |
+| 16 | Overpower |
+| 32 | Current imbalance between wires |
+
+A fault appears after two consecutive readings contain it, so it can be delayed
+by about one second. It is a display value, not a protection feature.
+
 Power readings cover the monitored connector, not the graphics card's entire
 power consumption. For example, power supplied through the PCIe slot is not
 included. Temperature readings outside -40 to 200 degrees Celsius and data
 older than 2.5 seconds are reported as unavailable using `FLT_MAX`.
+
+## WireView II (experimental)
+
+WireView II and WireView II Phanteks Edition are recognized, but support is
+**experimental and has not been tested on real hardware**. These devices have
+no external temperature probes, and the Phanteks Edition has no fan, so those
+sources are unavailable. If you own one, please report your results in Issues.
 
 ## Requirements
 
@@ -58,18 +82,19 @@ the following configuration:
 
 | Component | Tested version |
 | --- | --- |
-| Operating system | Windows 11 Pro 26H2, OS Build 26300.10253 (plugin v1.1), 26300.9550 (plugin v1.0) |
-| MSI Afterburner | v4.6.7.17352 (plugin v1.1), v4.6.7.16935 Beta 2 (plugin v1.0) |
+| Operating system | Windows 11 Pro 26H2, OS Build 26300.10253 (plugin v1.1 and v1.2), 26300.9550 (plugin v1.0) |
+| MSI Afterburner | v4.6.7.17352 (plugin v1.1 and v1.2), v4.6.7.16935 Beta 2 (plugin v1.0) |
 | Device | WireView Pro II Black Reversed |
-| Firmware | v07 (`TG-WV-PRO2-FW_20261223_1634`) (plugin v1.1), v05 (`TG-WV-PRO2-FW_20260902_0741`) (plugin v1.0) |
+| Firmware | v07 (`TG-WV-PRO2-FW_20261223_1634`) (plugin v1.1 and v1.2), v05 (`TG-WV-PRO2-FW_20260902_0741`) (plugin v1.0) |
 
 In-game OSD readings and the Pause > official WireView application > Resume
 workflow have been tested on this system. Other configurations have not yet
 been tested.
 
-Physically unplugging and reconnecting the USB cable was not tested with v1.1.
-The fix for Afterburner 4.6.6 and earlier is covered by an automated test but
-has not yet been confirmed on those versions.
+Physically unplugging and reconnecting the USB cable was not tested.
+A non-zero fault status has only been tested with simulated data.
+The user who reported the v1.0 crash on Afterburner 4.6.6 confirmed that v1.1
+fixed it (issue #3). Other older versions have not been tested.
 
 ## Installation and OSD setup
 
@@ -99,8 +124,9 @@ remove the v1.0 DLL, and install v1.1 or later.
 To uninstall, exit Afterburner and remove the DLL you copied.
 
 To update, exit Afterburner and replace the installed DLL with the new build.
-Existing source indices are preserved; `WireView Cable rating` is appended as
-the 28th source. Restart Afterburner and enable the new sensor in Monitoring.
+Existing source indices are preserved. v1.2 appends `WireView Max pin current`
+and `WireView Fault status` as the 29th and 30th sources. Restart Afterburner
+and enable the new sensors in Monitoring.
 
 ## Ready-made overlays
 
@@ -137,7 +163,7 @@ No device settings or firmware are changed.
 ## Connection and limitations
 
 The plugin detects STM32 USB serial ports with VID `0483` and PID `5740`, then
-checks the device identity (`EF 05` or `EF 06`) before reading sensors. It polls
+checks the device identity (`EF 05` to `EF 08`) before reading sensors. It polls
 approximately once per second. A failed sensor read is retried once before the
 port is closed and readings become unavailable; reconnection is then attempted
 after about three seconds.
@@ -169,7 +195,11 @@ Special thanks to [emaspa](https://github.com/emaspa) for
 used as a reference and helped with understanding how to read WireView Pro II
 data over USB.
 
-This version of the plugin was developed with assistance from **OpenAI Codex**.
+[WireViewDeviceLib](https://github.com/ElmorLabs-ThermalGrizzly/WireViewDeviceLib)
+was used as a reference for the WireView II data layouts and the fault values.
+No source code from either project is included in this plugin.
+
+This version of the plugin was developed with assistance from **OpenAI Codex and Claude**.
 
 ## License
 
