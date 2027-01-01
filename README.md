@@ -70,7 +70,7 @@ sources are unavailable. If you own one, please report your results in Issues.
 
 ## Requirements
 
-- Windows, MSI Afterburner, and RTSS for the in-game OSD.
+- Windows, MSI Afterburner 4.6.6 or 4.6.7, and RTSS for the in-game OSD.
 - A WireView Pro II connected to the PC **via USB as well as GPU power**.
 - An available USB serial port. Close the official WireView application and
   disable WireView monitoring in other applications if they occupy the port.
@@ -93,8 +93,11 @@ been tested.
 
 Physically unplugging and reconnecting the USB cable was not tested.
 A non-zero fault status has only been tested with simulated data.
-The user who reported the v1.0 crash on Afterburner 4.6.6 confirmed that v1.1
-fixed it (issue #3). Other older versions have not been tested.
+
+**MSI Afterburner 4.6.6 is also supported, starting with plugin v1.1.** User
+Zulhardy, who reported the v1.0 crash on 4.6.6, confirmed that v1.1 works
+([issue #3](https://github.com/VolterMort/WireViewPro2_MSIAB/issues/3)).
+Afterburner versions older than 4.6.6 have not been tested.
 
 ## Installation and OSD setup
 
